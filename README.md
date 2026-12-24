@@ -16,7 +16,7 @@ Un media player minimale ed elegante per macOS, costruito con Electron.
 
 ### Download
 
-**[Scarica The Silence v1.0.1 (DMG – Apple Silicon)](https://github.com/Surfab/the-silence/releases/download/v1.0.1/The.Silence-1.0.1-arm64.dmg)**
+**[Scarica The Silence v1.0.2 (DMG – Apple Silicon)](https://github.com/Surfab/the-silence/releases/download/v1.0.2/The.Silence-1.0.2-arm64.dmg)**
 
 > L'app non è firmata. Al primo avvio: tasto destro → Apri.
 
@@ -118,7 +118,7 @@ A minimal, elegant media player for macOS built with Electron.
 
 ### Download
 
-**[Download The Silence v1.0.1 (DMG – Apple Silicon)](https://github.com/Surfab/the-silence/releases/download/v1.0.1/The.Silence-1.0.1-arm64.dmg)**
+**[Download The Silence v1.0.2 (DMG – Apple Silicon)](https://github.com/Surfab/the-silence/releases/download/v1.0.2/The.Silence-1.0.2-arm64.dmg)**
 
 > The app is unsigned. On first launch: right-click → Open.
 
