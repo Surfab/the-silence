@@ -1,6 +1,6 @@
 {
   "name": "the-silence",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "The Silence – media player",
   "main": "main.js",
   "scripts": {
@@ -20,7 +20,15 @@
     "productName": "The Silence",
     "mac": {
       "category": "public.app-category.music",
-      "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
       "fileAssociations": [
         {
           "ext": [
