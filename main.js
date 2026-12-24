@@ -5,6 +5,10 @@ const jsmediatags = require('jsmediatags')
 
 const MEDIA_EXTS = /\.(mp3|flac|wav|aac|ogg|m4a|mp4|mkv|mov|avi|webm|m4v|ogv)$/i
 
+// Copertina salvata accanto ai brani, in ordine di preferenza.
+const COVER_NAMES = ['cover', 'folder', 'front']
+const COVER_MIME  = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
+
 let mainWindow   = null
 let widgetWindow = null
 let pendingFile  = null
@@ -93,8 +97,22 @@ ipcMain.handle('open-files', async () => {
   return result.filePaths.map(p => ({ name: path.basename(p), path: p, size: fs.statSync(p).size }))
 })
 
+async function folderCover(filePath) {
+  try {
+    const dir    = path.dirname(filePath)
+    const images = (await fs.promises.readdir(dir)).map(f => path.parse(f)).filter(f => COVER_MIME[f.ext.toLowerCase()])
+    for (const name of COVER_NAMES) {
+      const found = images.find(f => f.name.toLowerCase() === name)
+      if (!found) continue
+      const data = await fs.promises.readFile(path.join(dir, found.base))
+      return `data:${COVER_MIME[found.ext.toLowerCase()]};base64,${data.toString('base64')}`
+    }
+  } catch {}
+  return null
+}
+
 ipcMain.handle('get-tags', async (event, filePath) => {
-  return new Promise((resolve) => {
+  const tags = await new Promise((resolve) => {
     jsmediatags.read(filePath, {
       onSuccess(tag) {
         const t = tag.tags
@@ -115,6 +133,8 @@ ipcMain.handle('get-tags', async (event, filePath) => {
       }
     })
   })
+  if (!tags.artDataUrl) tags.artDataUrl = await folderCover(filePath)
+  return tags
 })
 
 ipcMain.handle('detect-m4a-codec', (event, filePath) => {
