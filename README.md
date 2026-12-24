@@ -38,7 +38,7 @@ brew install --cask the-silence
 - **Crossfade** — dissolvenza di 3 secondi tra i brani
 - **Timer di spegnimento** — stop automatico dopo 15 / 30 / 45 / 60 minuti
 - **Visualizzatore spettro** — frequenze in tempo reale per tracce ALAC/M4A
-- **Copertine album** — estratte dai tag ID3 tramite `jsmediatags`
+- **Copertine album** — estratte dai tag tramite `jsmediatags`, oppure da `cover`, `folder` o `front` (JPG, PNG, WebP) nella cartella del brano
 - **Tasti multimediali hardware** — play, pausa, successivo, precedente, seek
 - **Apertura da Finder** — associazioni file per tutti i formati supportati
 - **Sempre in primo piano** — blocca la finestra sopra alle altre app
@@ -140,7 +140,7 @@ brew install --cask the-silence
 - **Crossfade** — 3-second fade between tracks
 - **Sleep timer** — auto-stop after 15 / 30 / 45 / 60 minutes
 - **Spectrum visualizer** — real-time frequency display for ALAC/M4A tracks
-- **Album art** — extracted from ID3 tags via `jsmediatags`
+- **Album art** — extracted from tags via `jsmediatags`, or from `cover`, `folder` or `front` (JPG, PNG, WebP) in the track's folder
 - **Hardware media keys** — play, pause, next, previous, seek
 - **Open from Finder** — file associations for all supported formats
 - **Always on top** — pin the window above other apps

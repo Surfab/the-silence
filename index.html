@@ -1106,7 +1106,7 @@
     if (isVideo(entry.name)) {
       videoThumb(entry.path).then(url => {
         entry.artUrl = url; renderList();
-        if (entries[currentIndex] === entry) updateAudioDisplay(entry);
+        if (entries[currentIndex] === entry) { updateAudioDisplay(entry); sendWidgetTrack(); }
       });
     } else {
       window.electronAPI.getTags(entry.path).then(tags => {
@@ -1115,7 +1115,7 @@
         if (!entry.artist) entry.artist = tags.artist;
         if (!entry.album)  entry.album  = tags.album;
         renderList(); saveLibrary();
-        if (entries[currentIndex] === entry) updateAudioDisplay(entry);
+        if (entries[currentIndex] === entry) { updateAudioDisplay(entry); sendWidgetTrack(); }
       });
     }
   }
@@ -1418,7 +1418,11 @@
   window.electronAPI.onOpenFile(filePath => {
     const name = filePath.split('/').pop();
     let idx = entries.findIndex(e => e.path === filePath);
-    if (idx === -1) { entries.push({ name, path: filePath, size: 0, artUrl: null }); saveLibrary(); idx = entries.length - 1; }
+    if (idx === -1) {
+      const entry = { name, path: filePath, size: 0, artUrl: null };
+      entries.push(entry); fetchArt(entry); saveLibrary();
+      idx = entries.length - 1;
+    }
     showTab('libreria');
     loadEntry(idx);
   });
