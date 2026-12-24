@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'unsafe-inline'; img-src data:; media-src file:; connect-src file:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>The Silence</title>
   <style>
@@ -194,6 +195,17 @@
     .lib-btn:hover { border-color: var(--t6); color: var(--t3); }
     .lib-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
     .lib-btn.save:hover { border-color: var(--ac); color: var(--ac); }
+
+    .pl-dialog {
+      margin: auto; width: 280px; padding: 16px;
+      background: var(--popover); color: var(--t1);
+      border: 1px solid var(--border2); border-radius: 10px;
+      box-shadow: var(--sh-pop);
+    }
+    .pl-dialog::backdrop { background: rgba(0,0,0,0.4); }
+    .pl-dialog label { display: block; font-size: 12px; color: var(--t3); margin-bottom: 8px; }
+    .pl-dialog .search-input { width: 100%; }
+    .pl-dialog-actions { display: flex; gap: 6px; margin-top: 12px; }
 
     /* Cronologia panel */
     .history-panel { display: none; flex: 1; flex-direction: column; overflow: hidden; }
@@ -580,6 +592,17 @@
   </div>
 </div>
 
+<dialog class="pl-dialog" id="playlist-dialog">
+  <form id="playlist-form">
+    <label for="playlist-name">Nome playlist</label>
+    <input type="text" class="search-input" id="playlist-name" autocomplete="off">
+    <div class="pl-dialog-actions">
+      <button type="button" class="lib-btn" id="playlist-cancel">Annulla</button>
+      <button type="submit" class="lib-btn save">Salva</button>
+    </div>
+  </form>
+</dialog>
+
 <audio id="audio-el"></audio>
 <audio id="audio-el2"></audio>
 
@@ -603,7 +626,7 @@
   // ── WEB AUDIO (ALAC / M4A) ────────────────────────────────────────────────
   const wa = {
     ctx: null, buffer: null, source: null, gain: null, analyser: null,
-    offset: 0, startT: 0, active: false,
+    offset: 0, startT: 0, active: false, loadId: 0,
     get currentTime() {
       if (!this.ctx || !this.source) return this.offset;
       return Math.min(this.offset + (this.ctx.currentTime - this.startT), this.duration);
@@ -657,6 +680,7 @@
 
   function waStop() {
     if (wa.source) { wa.source.onended = null; wa.source.stop(); wa.source = null; }
+    wa.loadId++;  // annulla un eventuale caricamento in corso
     wa.buffer = null; wa.offset = 0; wa.active = false;
     specCanvas.style.display = 'none';
     specCtx.clearRect(0, 0, specCanvas.width, specCanvas.height);
@@ -667,15 +691,24 @@
     onTimeUpdate(); requestAnimationFrame(waRaf);
   }
 
+  // Restituisce false se nel frattempo è stato scelto un altro brano.
   async function waLoadAndPlay(filePath) {
+    const loadId = wa.loadId;
     try {
       waEnsureCtx();
       const buf = await fetch(pathToURL(filePath)).then(r => r.arrayBuffer());
-      wa.buffer = await wa.ctx.decodeAudioData(buf);
+      if (loadId !== wa.loadId) return false;
+      const decoded = await wa.ctx.decodeAudioData(buf);
+      if (loadId !== wa.loadId) return false;
+      wa.buffer = decoded;
       wa.offset = 0; wa.active = true;
       specCanvas.style.display = 'block';
       waPlay();
-    } catch(e) { console.error('WA error:', e); syncPlayPause(false); }
+    } catch(e) {
+      if (loadId !== wa.loadId) return false;
+      console.error('WA error:', e); syncPlayPause(false);
+    }
+    return true;
   }
 
   const waProxy = {
@@ -921,7 +954,7 @@
         const row = document.createElement('div');
         row.className = 'history-item';
         const time = new Date(item.ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-        row.innerHTML = `<div class="history-dot"></div><div class="history-name">${item.name}</div><div class="history-time">${time}</div>`;
+        row.innerHTML = `<div class="history-dot"></div><div class="history-name">${esc(item.name)}</div><div class="history-time">${time}</div>`;
         if (item.path) row.addEventListener('click', () => playFromHistory(item));
         scroll.appendChild(row);
       }
@@ -954,7 +987,7 @@
           </svg>
         </div>
         <div class="pl-info">
-          <div class="pl-name">${pl.name}</div>
+          <div class="pl-name">${esc(pl.name)}</div>
           <div class="pl-count">${pl.entries.length} brani</div>
         </div>
         <button class="pl-del" title="Elimina">
@@ -971,7 +1004,7 @@
       });
       row.addEventListener('click', () => {
         entries.length = 0; currentIndex = -1;
-        waStop(); clearAudioSrc(); videoEl.removeAttribute('src');
+        stopAll();
         for (const e of pl.entries) entries.push({ ...e, artUrl: null });
         saveLibrary(); renderList();
         emptyState.style.display = 'flex';
@@ -985,14 +1018,28 @@
     }
   }
 
+  // Electron non supporta window.prompt(): il nome si chiede con un <dialog>.
+  const playlistDialog = document.getElementById('playlist-dialog');
+  const playlistName   = document.getElementById('playlist-name');
+
   document.getElementById('btn-save-playlist').addEventListener('click', () => {
     if (!entries.length) return;
-    const name = window.prompt('Nome playlist:', `Playlist ${new Date().toLocaleDateString('it-IT')}`);
-    if (!name?.trim()) return;
+    playlistName.value = `Playlist ${new Date().toLocaleDateString('it-IT')}`;
+    playlistDialog.showModal();
+    playlistName.select();
+  });
+
+  document.getElementById('playlist-cancel').addEventListener('click', () => playlistDialog.close());
+
+  document.getElementById('playlist-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = playlistName.value.trim();
+    if (!name) return;
+    playlistDialog.close();
     const playlists = loadPlaylists();
     playlists.unshift({
       id: Date.now(),
-      name: name.trim(),
+      name,
       entries: entries.map(({ name, path, size, title, artist, album }) =>
         ({ name, path, size: size||0, title: title||null, artist: artist||null, album: album||null }))
     });
@@ -1017,10 +1064,17 @@
   }
 
   // ── UTILS ─────────────────────────────────────────────────────────────────
+  // Tag e nomi file arrivano dall'esterno: vanno sempre passati da qui prima di innerHTML.
+  function esc(v) {
+    return String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  }
   function isVideo(name) { return /\.(mp4|mkv|mov|avi|webm|m4v|ogv)$/i.test(name); }
 
   function setAudioSrc(src) { audioEl.innerHTML = ''; audioEl.removeAttribute('src'); audioEl.src = src; }
-  function clearAudioSrc()  { audioEl.innerHTML = ''; audioEl.removeAttribute('src'); }
+  // Togliere src non ferma la riproduzione: servono pause() e load().
+  function unloadMedia(el)  { el.pause(); el.removeAttribute('src'); el.load(); }
+  function clearAudioSrc()  { unloadMedia(audioEl); }
+  function stopAll()        { waStop(); resetFade(); clearAudioSrc(); unloadMedia(videoEl); syncPlayPause(false); }
 
   function formatTime(s) {
     if (isNaN(s)) return '0:00';
@@ -1101,15 +1155,15 @@
       div.className = 'file-item' + (i === currentIndex ? ' active' : '');
       const type  = isVideo(e.name) ? 'video' : 'audio';
       const ext   = e.name.split('.').pop().toUpperCase().slice(0, 4);
-      const thumb = e.artUrl ? `<img class="file-thumb" src="${e.artUrl}" alt="">` : `<div class="file-icon ${type}">${ext}</div>`;
-      div.innerHTML = `${thumb}<div class="file-info"><div class="file-name">${e.title || e.name.replace(/\.[^.]+$/, '')}</div><div class="file-meta">${e.artist || formatSize(e.size)}</div></div>`;
+      const thumb = e.artUrl ? `<img class="file-thumb" src="${esc(e.artUrl)}" alt="">` : `<div class="file-icon ${type}">${esc(ext)}</div>`;
+      div.innerHTML = `${thumb}<div class="file-info"><div class="file-name">${esc(e.title || e.name.replace(/\.[^.]+$/, ''))}</div><div class="file-meta">${esc(e.artist || formatSize(e.size))}</div></div>`;
       div.addEventListener('click', () => loadEntry(i));
       fileList.appendChild(div);
     }
   }
 
   function updateAudioDisplay(entry) {
-    audioArt.innerHTML = entry.artUrl ? `<img src="${entry.artUrl}" alt="cover">` : PLACEHOLDER;
+    audioArt.innerHTML = entry.artUrl ? `<img src="${esc(entry.artUrl)}" alt="cover">` : PLACEHOLDER;
     audioTitle.textContent  = entry.title  || entry.name.replace(/\.[^.]+$/, '');
     audioArtist.textContent = entry.artist || '';
     updateMediaSession(entry);
@@ -1145,7 +1199,7 @@
       const ext = entry.name.split('.').pop().toLowerCase();
       if (M4A_EXTS.has(ext)) {
         clearAudioSrc(); updateAudioDisplay(entry);
-        await waLoadAndPlay(entry.path);
+        if (!await waLoadAndPlay(entry.path)) return;
       } else {
         setAudioSrc(src);
         audioEl.play().catch(() => {});
@@ -1328,7 +1382,7 @@
 
   clearBtn.addEventListener('click', () => {
     entries.length = 0; currentIndex = -1;
-    waStop(); resetFade(); clearAudioSrc(); videoEl.removeAttribute('src');
+    stopAll();
     saveLibrary(); renderList();
     emptyState.style.display     = 'flex';
     videoContainer.style.display = audioContainer.style.display = 'none';
@@ -1340,7 +1394,7 @@
 
   // ── KEYBOARD ──────────────────────────────────────────────────────────────
   document.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'INPUT' || playlistDialog.open) return;
     if (e.code === 'Space')      { e.preventDefault(); btnPlay.click(); }
     if (e.code === 'ArrowLeft')  { const el = activeEl(); if (el) el.currentTime -= 10; }
     if (e.code === 'ArrowRight') { const el = activeEl(); if (el) el.currentTime += 10; }
